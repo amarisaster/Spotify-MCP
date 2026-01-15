@@ -1,0 +1,21 @@
+{
+  "name": "spotify-cloud-mcp",
+  "version": "1.0.0",
+  "description": "Cloudflare Worker MCP server for Spotify integration",
+  "main": "src/worker.js",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "keywords": [
+    "mcp",
+    "spotify",
+    "cloudflare-workers",
+    "ai"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "wrangler": "^3.0.0"
+  }
+}

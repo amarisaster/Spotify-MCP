@@ -1,0 +1,18 @@
+name = "spotify-cloud"
+main = "src/worker.js"
+compatibility_date = "2024-01-01"
+
+[[migrations]]
+tag = "v2"
+deleted_classes = ["SpotifyCloud"]
+
+# KV Namespace for token storage
+[[kv_namespaces]]
+binding = "KV"
+id = "dc50213c7139477b898bbc0dbf31d852"
+
+[vars]
+SPOTIFY_CLIENT_ID = "a1cc34fd068a4bd7a3a8052439d01e49"
+
+# Secrets (set via wrangler secret put):
+# SPOTIFY_CLIENT_SECRET
