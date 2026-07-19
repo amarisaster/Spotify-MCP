@@ -40,6 +40,24 @@ The worker automatically refreshes expired access tokens using your stored refre
 
 > **What this means:** You don't need to re-authenticate constantly. The system handles token lifecycle securely and automatically.
 
+### MCP Endpoint Authentication
+
+The MCP endpoints — `/mcp`, `/sse`, and `/api/*` — are **gated by a key you set**. Set it once:
+
+```bash
+wrangler secret put MCP_API_KEY
+```
+
+Every request to those endpoints must send it as a header:
+
+```
+Authorization: Bearer <MCP_API_KEY>
+```
+
+Requests without a valid key get `401 Unauthorized`. `/`, `/health`, `/auth`, and `/callback` stay open so OAuth and status checks still work.
+
+> **What this means:** without `MCP_API_KEY` set and sent, anyone who learns your worker URL could control your Spotify. Set it before you connect a client. If you're upgrading from an earlier version, add `MCP_API_KEY` and update your client config in the same change — otherwise you'll lock yourself out mid-session.
+
 ### No Listening History Storage
 
 This MCP fetches current state on request. It does **not** store, log, or track your listening history.

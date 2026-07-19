@@ -65,9 +65,11 @@ SPOTIFY_CLIENT_SECRET=your_client_secret_here
 For production, set these as secrets in Cloudflare:
 
 ```bash
-wrangler secret put SPOTIFY_CLIENT_ID
 wrangler secret put SPOTIFY_CLIENT_SECRET
+wrangler secret put MCP_API_KEY   # your MCP endpoint key — any strong random string
 ```
+
+(`SPOTIFY_CLIENT_ID` is a plain `[vars]` entry in `wrangler.toml` — fill it in there.)
 
 ### 4. Deploy
 
@@ -102,11 +104,14 @@ Add to your MCP client config:
 {
   "mcpServers": {
     "spotify": {
-      "url": "https://your-worker.workers.dev/sse"
+      "url": "https://your-worker.workers.dev/sse",
+      "headers": { "Authorization": "Bearer YOUR_MCP_API_KEY" }
     }
   }
 }
 ```
+
+> The MCP endpoints are gated by `MCP_API_KEY` (see Setup). Requests must send `Authorization: Bearer <MCP_API_KEY>`; use an MCP client that supports custom headers.
 
 ---
 

@@ -139,11 +139,25 @@ export default {
     const corsHeaders = {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
+      // Authorization must be preflight-allowed for the authed Nexus calls
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization'
     };
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers: corsHeaders });
+    }
+
+    // ── INBOUND AUTH (audit fix #3, 2026-07-06) ──────────────────────────
+    // Fail-closed bearer on the control + token-touching surfaces (/mcp,
+    // /sse, /api/*). Deliberately open: '/', '/health' (status only) and
+    // '/auth' + '/callback' — those are the OAuth flow, hit by the browser
+    // and Spotify's redirect, which cannot carry our bearer.
+    if (path === '/mcp' || path === '/sse' || path.startsWith('/api/')) {
+      const authHeader = request.headers.get('Authorization') || '';
+      const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+      if (!env.MCP_API_KEY || token !== env.MCP_API_KEY) {
+        return Response.json({ error: 'unauthorized' }, { status: 401, headers: corsHeaders });
+      }
     }
 
     try {
@@ -233,7 +247,66 @@ export default {
         return handleMCP(request, env, corsHeaders);
       }
 
-      return new Response('Not found', { status: 404, headers: corsHeaders });
+      // REST API endpoints for TriadNexus
+      if (path === '/api/now-playing') {
+        try {
+          const data = await spotifyAPI('/me/player/currently-playing', env);
+          if (!data || !data.item) {
+            return Response.json({ is_playing: false }, { headers: corsHeaders });
+          }
+          return Response.json({
+            is_playing: data.is_playing,
+            track: {
+              name: data.item.name,
+              artist: data.item.artists.map(a => a.name).join(', '),
+              album: data.item.album.name,
+              album_art: data.item.album.images?.[0]?.url,
+              duration_ms: data.item.duration_ms,
+              progress_ms: data.progress_ms
+            }
+          }, { headers: corsHeaders });
+        } catch (error) {
+          return Response.json({ error: error.message }, { status: 500, headers: corsHeaders });
+        }
+      }
+
+      if (path === '/api/play' && request.method === 'POST') {
+        try {
+          await spotifyAPI('/me/player/play', env, { method: 'PUT' });
+          return Response.json({ success: true }, { headers: corsHeaders });
+        } catch (error) {
+          return Response.json({ error: error.message }, { status: 500, headers: corsHeaders });
+        }
+      }
+
+      if (path === '/api/pause' && request.method === 'POST') {
+        try {
+          await spotifyAPI('/me/player/pause', env, { method: 'PUT' });
+          return Response.json({ success: true }, { headers: corsHeaders });
+        } catch (error) {
+          return Response.json({ error: error.message }, { status: 500, headers: corsHeaders });
+        }
+      }
+
+      if (path === '/api/next' && request.method === 'POST') {
+        try {
+          await spotifyAPI('/me/player/next', env, { method: 'POST' });
+          return Response.json({ success: true }, { headers: corsHeaders });
+        } catch (error) {
+          return Response.json({ error: error.message }, { status: 500, headers: corsHeaders });
+        }
+      }
+
+      if (path === '/api/previous' && request.method === 'POST') {
+        try {
+          await spotifyAPI('/me/player/previous', env, { method: 'POST' });
+          return Response.json({ success: true }, { headers: corsHeaders });
+        } catch (error) {
+          return Response.json({ error: error.message }, { status: 500, headers: corsHeaders });
+        }
+      }
+
+      return new Response('Spotify MCP Server. POST to /mcp for MCP protocol.', { headers: corsHeaders });
 
     } catch (error) {
       console.error('Worker error:', error);
@@ -343,8 +416,8 @@ async function getAccessToken(env) {
   return token;
 }
 
-// Spotify API call helper
-async function spotifyAPI(endpoint, env, options = {}) {
+// Spotify API call helper (retries once on 401 with fresh token)
+async function spotifyAPI(endpoint, env, options = {}, _retried = false) {
   const token = await getAccessToken(env);
   const response = await fetch(`${SPOTIFY_API_URL}${endpoint}`, {
     ...options,
@@ -357,6 +430,12 @@ async function spotifyAPI(endpoint, env, options = {}) {
 
   if (response.status === 204) {
     return { success: true };
+  }
+
+  // On 401, force a token refresh and retry once
+  if (response.status === 401 && !_retried) {
+    await env.KV.put('spotify_token_expires', '0');
+    return spotifyAPI(endpoint, env, options, true);
   }
 
   if (!response.ok) {

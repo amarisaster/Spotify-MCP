@@ -1,18 +1,22 @@
-name = "spotify-cloud"
+name = "spotify-mcp"
 main = "src/worker.js"
 compatibility_date = "2024-01-01"
 
-[[migrations]]
-tag = "v2"
-deleted_classes = ["SpotifyCloud"]
-
-# KV Namespace for token storage
+# Your own KV namespace for Spotify OAuth token storage.
+# Create one with:  wrangler kv namespace create KV
+# then paste its id below.
 [[kv_namespaces]]
 binding = "KV"
-id = "dc50213c7139477b898bbc0dbf31d852"
+id = "YOUR_KV_NAMESPACE_ID"
 
 [vars]
-SPOTIFY_CLIENT_ID = "a1cc34fd068a4bd7a3a8052439d01e49"
+# Your Spotify app's client ID (Spotify Developer Dashboard).
+SPOTIFY_CLIENT_ID = "YOUR_SPOTIFY_CLIENT_ID"
 
-# Secrets (set via wrangler secret put):
-# SPOTIFY_CLIENT_SECRET
+# Secrets — set via `wrangler secret put`, NEVER commit real values:
+#   wrangler secret put SPOTIFY_CLIENT_SECRET   # your Spotify app secret
+#   wrangler secret put MCP_API_KEY             # REQUIRED: gates /mcp, /sse, /api/*
+#
+# MCP_API_KEY is the MCP endpoint key. Clients must send it as
+#   Authorization: Bearer <MCP_API_KEY>
+# Without it, those endpoints return 401.
