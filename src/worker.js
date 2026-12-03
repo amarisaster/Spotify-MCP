@@ -443,7 +443,17 @@ async function spotifyAPI(endpoint, env, options = {}, _retried = false) {
     throw new Error(`Spotify API error (${response.status}): ${error}`);
   }
 
-  return response.json();
+  // Some endpoints (e.g. POST /me/player/queue) answer 200 with a non-JSON
+  // body, so parse defensively instead of assuming JSON.
+  const text = await response.text();
+  if (!text) {
+    return { success: true };
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { success: true };
+  }
 }
 
 // Handle MCP tool calls
